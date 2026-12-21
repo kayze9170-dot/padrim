@@ -1,0 +1,9 @@
+[project]
+name = "padrim"
+version = "0.1.0"
+requires-python = ">=3.10"
+dependencies = [
+    "evdev>=1.7",
+    "pyside6-essentials>=6.12.1",
+    "tomli>=2.5.0",
+]
