@@ -1,5 +1,7 @@
 """Translate gestures into previews and desktop commands."""
 
+import json
+import shutil
 import subprocess
 from threading import Condition, Thread
 from collections import deque
@@ -65,6 +67,40 @@ def execute(action, value, runner=None):
         if value.startswith("-"):
             value = value[1:] + "-"
         invoke("brightnessctl", "-c", "backlight", "set", value)
+
+
+def show_level(action, value, invoke):
+    """Use the same Omarchy OSD as the hardware keys."""
+    if action not in ("volume", "brightness") or not shutil.which("omarchy-shell"):
+        return
+    try:
+        muted = False
+        if value.startswith(("+", "-")):
+            if action == "volume":
+                result = invoke("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@")
+                level = round(float(result.split()[1]) * 100)
+                muted = "[MUTED]" in result
+            else:
+                actual = int(invoke("brightnessctl", "-c", "backlight", "get"))
+                maximum = int(invoke("brightnessctl", "-c", "backlight", "max"))
+                level = round(100 * actual / maximum)
+        else:
+            level = round(float(value.removesuffix("%")))
+        level = max(0, min(100, level))
+        icon = "brightness"
+        if action == "volume":
+            icon = "volume-muted" if muted or level == 0 else "volume-high"
+        payload = json.dumps({"icon": icon, "value": level, "max": 100})
+        invoke("omarchy-shell", "-q", "osd", "show", payload)
+    except (
+        OSError,
+        ValueError,
+        IndexError,
+        ArithmeticError,
+        subprocess.SubprocessError,
+    ):
+        # The adjustment already succeeded even if the shell is restarting.
+        return
 
 
 class Commands(Thread):
@@ -138,6 +174,8 @@ class Commands(Thread):
             next_write = monotonic() + 1 / 30 if continuous else 0
             try:
                 execute(action, value, self.invoke)
+                if not self.closed:
+                    show_level(action, value, self.invoke)
             except (OSError, RuntimeError, subprocess.SubprocessError) as error:
                 if not self.closed:
                     self.report(str(error))

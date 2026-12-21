@@ -9,6 +9,7 @@ import subprocess
 
 from evdev import InputDevice, UInputError, ecodes as e
 
+from actions import run, show_level
 from gesture import RightEdgeSwipe
 from touchpad import VIRTUAL_NAME, check_idle, gesture_updates, relay, touchpads
 
@@ -64,6 +65,7 @@ def apply_volume(direction, level, step):
         check=True,
         timeout=2,
     )
+    return value if step is None else f"{sign}{step:g}%"
 
 
 def main():
@@ -129,7 +131,9 @@ def main():
                     if direction:
                         print(f"right {direction}", flush=True)
                     if args.volume:
-                        apply_volume(direction, level, args.step)
+                        value = apply_volume(direction, level, args.step)
+                        if value is not None:
+                            show_level("volume", value, run)
     except KeyboardInterrupt:
         return 0
     except PermissionError as error:
